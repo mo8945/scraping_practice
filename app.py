@@ -1,6 +1,9 @@
 import requests
 from bs4 import BeautifulSoup
 import time
+import pandas as pd
+import json
+
 
 url = "https://books.toscrape.com"
 response = requests.get(url, timeout=30)
@@ -19,8 +22,8 @@ for item in items:
     a_tag = item.select_one("h3 a")
     title = a_tag["title"]
     
-    relative_url = a_tag["title"]
-    detail_url = BASE_URL + relative_url
+    relative_url = a_tag["href"]
+    detail_url = BASE_URL + "/" + relative_url
     print(detail_url)
     
     price = item.select_one("p.price_color").get_text(strip=True)
@@ -64,7 +67,7 @@ def parse_detail(url):
         "category": category,
         "description": description,
         "upc": info.get("UPC"),
-        "num_reviews": info.get("Number of reciews")
+        "num_reviews": info.get("Number of reviews")
     }
 
 new_rows = []
@@ -75,4 +78,24 @@ for i, row in enumerate(rows[:10]):
     time.sleep(1)
     new_rows.append(row)
 
-print(new_rows)
+# print(new_rows)
+
+df = pd.DataFrame(new_rows)
+
+df["num_reviews"] = pd.to_numeric(df["num_reviews"], errors="coerce")
+df["description"] = df["description"].fillna("")
+
+def to_llm_record(row):
+    return {
+        "source": "books.toscrape.com",
+        "title": row["title"],
+        "category": row["category"],
+        "price": row["price"],
+        "rating": row["rating"],
+        "availability": row["availability"],
+        "num_reviews": row["num_reviews"],
+        "description": row["description"]
+    }
+with open("books_scraping_llm.jsonl", "w", encoding="utf-8") as f:
+    for _, row in df.iterrows():
+        f.write(json.dumps(to_llm_record(row), ensure_ascii=False) + "\n")
