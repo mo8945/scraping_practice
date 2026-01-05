@@ -1,5 +1,6 @@
 import requests
 from bs4 import BeautifulSoup
+import time
 
 url = "https://books.toscrape.com"
 response = requests.get(url, timeout=30)
@@ -36,4 +37,42 @@ for item in items:
         "detail_url": detail_url
     })
     
-print(rows)
+def parse_detail(url):
+    r = requests.get(url, timeout=20)
+    r.raise_for_status()
+    s = BeautifulSoup(r.text, "html.parser")
+    
+    #카테고리
+    breadcrumb = s.select("ul.breadcrumb li a")
+    category = breadcrumb[-1].get_text(strip=True)
+    
+    #설명
+    description = ""
+    desc_header = s.select_one("#product_description")
+    if desc_header:
+        p = desc_header.find_next_sibling("p")
+        if p:
+            description = p.get_text(" ", strip=True)
+    
+    info = {}
+    for row in s.select("table.table.table-striped tr"):
+        key = row.select_one("th").get_text(strip=True)
+        value = row.select_one("td").get_text(strip=True)
+        info[key] = value
+    
+    return {
+        "category": category,
+        "description": description,
+        "upc": info.get("UPC"),
+        "num_reviews": info.get("Number of reciews")
+    }
+
+new_rows = []
+for i, row in enumerate(rows[:10]):
+    print(i)
+    detail = parse_detail(row["detail_url"])
+    row.update(detail)
+    time.sleep(1)
+    new_rows.append(row)
+
+print(new_rows)
